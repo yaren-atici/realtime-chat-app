@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Chat App</title>
+    <meta charset="UTF-8">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #1a1a2e; color: #eee; height: 100vh; display: flex; justify-content: center; align-items: center; }
+
+        #login-page { text-align: center; }
+        #login-page h1 { font-size: 2.5rem; color: #e94560; margin-bottom: 10px; }
+        #login-page p { color: #aaa; margin-bottom: 30px; }
+        #login-page input { padding: 12px 20px; width: 280px; border: 2px solid #e94560; border-radius: 25px; background: transparent; color: #fff; font-size: 1rem; outline: none; }
+        #login-page button { display: block; margin: 15px auto 0; padding: 12px 40px; background: #e94560; border: none; border-radius: 25px; color: #fff; font-size: 1rem; cursor: pointer; transition: 0.3s; }
+        #login-page button:hover { background: #c73652; transform: scale(1.05); }
+
+        #chat-page { display: none; flex-direction: column; width: 700px; height: 85vh; background: #16213e; border-radius: 20px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+
+        .chat-header { background: #0f3460; padding: 20px 25px; display: flex; align-items: center; gap: 15px; }
+        .chat-header .dot { width: 12px; height: 12px; background: #e94560; border-radius: 50%; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+        .chat-header h2 { font-size: 1.3rem; color: #fff; }
+        .chat-header span { margin-left: auto; color: #aaa; font-size: 0.85rem; }
+
+        #messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+        #messages::-webkit-scrollbar { width: 5px; }
+        #messages::-webkit-scrollbar-thumb { background: #e94560; border-radius: 5px; }
+
+        .message { display: flex; flex-direction: column; max-width: 70%; }
+        .message.own { align-self: flex-end; align-items: flex-end; }
+        .message.other { align-self: flex-start; }
+        .message .sender { font-size: 0.75rem; color: #aaa; margin-bottom: 4px; padding: 0 5px; }
+        .message .bubble { padding: 10px 16px; border-radius: 18px; font-size: 0.95rem; line-height: 1.4; }
+        .message.own .bubble { background: #e94560; color: #fff; border-bottom-right-radius: 4px; }
+        .message.other .bubble { background: #0f3460; color: #eee; border-bottom-left-radius: 4px; }
+        .message.event { align-self: center; }
+        .message.event .bubble { background: transparent; color: #aaa; font-size: 0.8rem; font-style: italic; }
+
+        .chat-input { display: flex; padding: 15px 20px; background: #0f3460; gap: 10px; }
+        .chat-input input { flex: 1; padding: 12px 18px; border: 2px solid #1a1a2e; border-radius: 25px; background: #1a1a2e; color: #fff; font-size: 0.95rem; outline: none; transition: 0.3s; }
+        .chat-input input:focus { border-color: #e94560; }
+        .chat-input button { padding: 12px 25px; background: #e94560; border: none; border-radius: 25px; color: #fff; cursor: pointer; font-size: 0.95rem; transition: 0.3s; }
+        .chat-input button:hover { background: #c73652; }
+    </style>
+</head>
+<body>
+
+<div id="login-page">
+    <h1>💬 ChatApp</h1>
+    <p>Real-time chat powered by Spring Boot & WebSocket</p>
+    <input type="text" id="username" placeholder="Enter your name..." maxlength="20" />
+    <button onclick="connect()">Join Chat</button>
+</div>
+
+<div id="chat-page">
+    <div class="chat-header">
+        <div class="dot"></div>
+        <h2>Live Chat Room</h2>
+        <span id="online-count">🟢 Connected</span>
+    </div>
+    <div id="messages"></div>
+    <div class="chat-input">
+        <input type="text" id="message" placeholder="Type a message..." autocomplete="off" onkeypress="if(event.key==='Enter') sendMessage()" />
+        <button onclick="sendMessage()">Send</button>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.5.0/sockjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+<script>
+    let stompClient = null;
+    let username = null;
+
+    function connect() {
+        username = document.getElementById('username').value.trim();
+        if (!username) return;
+
+        const socket = new SockJS('/ws');
+        stompClient = Stomp.over(socket);
+        stompClient.debug = null;
+
+        stompClient.connect({}, function() {
+            stompClient.subscribe('/topic/public', onMessage);
+            stompClient.send("/app/chat.addUser", {}, JSON.stringify({sender: username, type: 'JOIN'}));
+            document.getElementById('login-page').style.display = 'none';
+            document.getElementById('chat-page').style.display = 'flex';
+            document.getElementById('message').focus();
+        });
+    }
+
+    function sendMessage() {
+        const content = document.getElementById('message').value.trim();
+        if (content && stompClient) {
+            stompClient.send("/app/chat.sendMessage", {}, JSON.stringify({sender: username, content: content, type: 'CHAT'}));
+            document.getElementById('message').value = '';
+        }
+    }
+
+    function onMessage(payload) {
+        const message = JSON.parse(payload.body);
+        const messages = document.getElementById('messages');
+        const div = document.createElement('div');
+
+        if (message.type === 'JOIN') {
+            div.className = 'message event';
+            div.innerHTML = `<div class="bubble">👋 ${message.sender} joined the chat</div>`;
+        } else if (message.type === 'LEAVE') {
+            div.className = 'message event';
+            div.innerHTML = `<div class="bubble">👋 ${message.sender} left the chat</div>`;
+        } else {
+            const isOwn = message.sender === username;
+            div.className = `message ${isOwn ? 'own' : 'other'}`;
+            div.innerHTML = `<div class="sender">${message.sender}</div><div class="bubble">${message.content}</div>`;
+        }
+
+        messages.appendChild(div);
+        messages.scrollTop = messages.scrollHeight;
+    }
+</script>
+</body>
+</html>
