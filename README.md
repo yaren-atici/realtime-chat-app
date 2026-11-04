@@ -20,18 +20,9 @@ A real-time chat application built with Java Spring Boot and WebSocket technolog
 - **Frontend:** HTML5, CSS3, JavaScript
 - **Libraries:** SockJS, STOMP.js
 
-## How to run
 
-1. Clone the repository
-```bash
-   git clone https://github.com/yaren-atici/realtime-chat-app.git
 ```
-2. Run the application
-```bash
-   ./mvnw spring-boot:run
-```
-3. Open `http://localhost:8080` in your browser
-4. Open multiple tabs to test real-time messaging!
+
 
 ## Architecture
 
